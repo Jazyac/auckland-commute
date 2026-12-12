@@ -32,10 +32,15 @@ def rows(zf, name):
         yield from csv.DictReader(text)
 
 
+def clean_text(value, limit=80):
+    """Strip markup/control characters from feed text before it reaches the page."""
+    return re.sub(r"[<>\"\'&\x00-\x1f]", "", value or "").strip()[:limit]
+
+
 def clean_station_name(name):
     name = re.sub(r"\s+Train Station\s*\d*\s*$", "", name).strip()
     name = re.sub(r"\s+Train Station\s*$", "", name).strip()
-    return ALIASES.get(name, name)
+    return ALIASES.get(name, clean_text(name))
 
 
 def minutes(t):
@@ -49,7 +54,10 @@ def main():
         zf = zipfile.ZipFile(src)
     else:
         print(f"Downloading {GTFS_URL} ...")
-        data = urllib.request.urlopen(GTFS_URL, timeout=120).read()
+        with urllib.request.urlopen(GTFS_URL, timeout=120) as resp:
+            data = resp.read(200 * 1024 * 1024 + 1)
+        if len(data) > 200 * 1024 * 1024:
+            raise SystemExit("GTFS feed unexpectedly large; aborting")
         zf = zipfile.ZipFile(io.BytesIO(data))
 
     feed = next(rows(zf, "feed_info.txt"))
@@ -58,8 +66,8 @@ def main():
     for r in rows(zf, "routes.txt"):
         if r["route_type"] == "2":  # rail
             routes[r["route_id"]] = {
-                "code": r["route_short_name"] or r["route_id"],
-                "color": "#" + (r["route_color"] or "888888"),
+                "code": clean_text(r["route_short_name"] or r["route_id"], 12),
+                "color": "#" + (r["route_color"] if re.fullmatch(r"[0-9A-Fa-f]{6}", r["route_color"] or "") else "888888"),
             }
 
     trips = {}
@@ -143,7 +151,7 @@ def main():
                     station_index[station_of_stop[st["stop_id"]]],
                     minutes(st["departure_time"]),
                     minutes(st["arrival_time"]),
-                    stop.get("platform_code") or "",
+                    clean_text(stop.get("platform_code"), 8),
                 ]
             )
         headsign = re.sub(r"\s+\d+\s*$", "", (t.get("trip_headsign") or "").strip())
@@ -151,7 +159,7 @@ def main():
             {
                 "r": route_index[t["route_id"]],
                 "s": service_index[t["service_id"]],
-                "h": headsign,
+                "h": clean_text(headsign),
                 "st": seq,
             }
         )

@@ -21,18 +21,28 @@ and the weather at both ends.
   cash-vs-HOP comparisons
 - Event mode: pick a venue (Eden Park, Mt Smart, airport…) and an arrive-by
   time to see the latest safe trains
-- Shareable route links (`?from=…&to=…`) with a QR code — no account, no
-  tracking; personal settings stay on each user's device
+- Shareable route links (`?from=…&to=…`) with a QR code generated locally in
+  the browser — no account, no tracking; personal settings stay on each
+  user's device, with a clear-my-data button in settings
 - Installable to your phone home screen (PWA), works offline for the timetable
 
 ## Data
 
 Train times are **scheduled** times from Auckland Transport's public GTFS feed
 (https://gtfs.at.govt.nz/gtfs.zip, Creative Commons licensed), trimmed down to
-rail services in `data.json` by `tools/update_data.py`. A GitHub Action refreshes
-it weekly. For live delays/cancellations, check the AT app or journey planner —
+rail services in `data.json` by `tools/update_data.py`. Refresh is manual for
+now (run the script and commit); a weekly GitHub Action is prepared locally
+but not enabled. For live delays/cancellations, check the AT app or journey planner —
 real-time data needs a registered AT API key, which must not be embedded in a
 public web page; it needs a small proxy backend to keep the key secret.
+
+## Privacy
+
+No accounts, cookies, analytics or ads. Your route, times, walk minutes and
+theme are stored only in your browser (localStorage) and never uploaded.
+Two things do leave the device: weather lookups send the two station
+locations to Open-Meteo, and GitHub Pages (the host) sees visitor IP
+addresses like any website. The QR code is generated on-device.
 
 ## Run locally
 
