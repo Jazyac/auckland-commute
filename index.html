@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Auckland Commute — trains & weather</title>
+<meta name="description" content="A minimal Auckland train commute app: next trains between any two stations, plus weather at both ends.">
+<meta name="theme-color" content="#0b0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  :root{
+    --bg:#0b0f14; --card:#121922; --card2:#171f2b; --line:#223041;
+    --text:#eef4f8; --muted:#93a5b5; --accent:#57d9a3; --accent2:#4db8ff;
+    --warn:#ffc24d; --radius:20px;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent}
+  body{
+    margin:0; background:
+      radial-gradient(900px 500px at 85% -10%, rgba(77,184,255,.16), transparent 60%),
+      radial-gradient(800px 500px at -10% 0%, rgba(87,217,163,.13), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,Helvetica,Arial,sans-serif;
+    min-height:100dvh;
+  }
+  .wrap{max-width:560px; margin:0 auto; padding:22px 16px 40px}
+  header{display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:4px 2px 18px}
+  h1{font-size:22px; letter-spacing:-.02em; margin:0; font-weight:700}
+  h1 .dot{color:var(--accent)}
+  #clock{color:var(--muted); font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .card{background:linear-gradient(180deg,var(--card2),var(--card)); border:1px solid var(--line);
+        border-radius:var(--radius); padding:16px; margin-bottom:14px}
+  .route{display:grid; grid-template-columns:1fr 44px 1fr; gap:8px; align-items:end}
+  label{font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:var(--muted); display:block; margin:0 2px 6px}
+  select{
+    width:100%; appearance:none; background:#0d141d; color:var(--text);
+    border:1px solid var(--line); border-radius:14px; padding:13px 34px 13px 13px;
+    font-size:15px; font-weight:600;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2393a5b5' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+    background-repeat:no-repeat; background-position:right 13px center;
+  }
+  select:focus{outline:2px solid var(--accent2); outline-offset:1px}
+  #swap{
+    height:46px; width:44px; border-radius:14px; border:1px solid var(--line);
+    background:#0d141d; color:var(--accent); font-size:19px; cursor:pointer;
+  }
+  #swap:active{transform:scale(.96)}
+  .chips{display:flex; gap:8px; margin-top:14px; flex-wrap:wrap; align-items:center}
+  .chip{
+    border:1px solid var(--line); background:#0d141d; color:var(--muted);
+    padding:8px 14px; border-radius:999px; font-size:13px; font-weight:600; cursor:pointer;
+  }
+  .chip.active{background:var(--accent); border-color:var(--accent); color:#06251a}
+  input[type=time]{
+    background:#0d141d; color:var(--text); border:1px solid var(--line);
+    border-radius:999px; padding:7px 12px; font-size:13px; font-weight:600; color-scheme:dark;
+  }
+  .hero{display:flex; align-items:center; justify-content:space-between; gap:14px}
+  .hero .big{font-size:44px; font-weight:800; letter-spacing:-.03em; line-height:1; font-variant-numeric:tabular-nums}
+  .hero .sub{color:var(--muted); font-size:13px; margin-top:6px; line-height:1.45}
+  .countdown{text-align:right}
+  .countdown .n{font-size:30px; font-weight:800; color:var(--accent); line-height:1; font-variant-numeric:tabular-nums}
+  .countdown .l{color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.12em; margin-top:5px}
+  h2{font-size:12px; text-transform:uppercase; letter-spacing:.14em; color:var(--muted); margin:2px 2px 12px; font-weight:700}
+  .train{display:flex; align-items:center; gap:12px; padding:12px 2px; border-top:1px solid var(--line)}
+  .train:first-of-type{border-top:none; padding-top:2px}
+  .badge{
+    font-size:11px; font-weight:800; letter-spacing:.04em; padding:4px 8px; border-radius:8px;
+    color:#0b0f14; min-width:44px; text-align:center;
+  }
+  .times{font-variant-numeric:tabular-nums; font-weight:700; font-size:16px}
+  .times .arr{color:var(--muted); font-weight:600}
+  .meta{color:var(--muted); font-size:12px; margin-top:2px; line-height:1.4}
+  .dur{margin-left:auto; text-align:right; color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap}
+  .dur b{color:var(--text); font-size:14px}
+  .target-tag{color:var(--warn); font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.08em}
+  .weather{display:grid; grid-template-columns:1fr 1fr; gap:12px}
+  .w{background:#0d141d; border:1px solid var(--line); border-radius:16px; padding:14px}
+  .w .place{font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; letter-spacing:.08em;
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .w .temp{font-size:34px; font-weight:800; letter-spacing:-.02em; margin:6px 0 2px; font-variant-numeric:tabular-nums}
+  .w .cond{font-size:13px; color:var(--text)}
+  .w .detail{font-size:12px; color:var(--muted); margin-top:6px; line-height:1.55}
+  .hours{display:flex; gap:6px; margin-top:12px}
+  .hour{flex:1; text-align:center; background:rgba(255,255,255,.03); border-radius:10px; padding:7px 2px}
+  .hour .ht{font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums}
+  .hour .hv{font-size:13px; font-weight:700; margin:3px 0; font-variant-numeric:tabular-nums}
+  .hour .hp{font-size:10px; color:var(--accent2); font-variant-numeric:tabular-nums}
+  #umbrella{margin-top:12px; font-size:13px; color:var(--warn); display:none}
+  .empty{color:var(--muted); font-size:14px; line-height:1.6; padding:6px 2px}
+  footer{color:var(--muted); font-size:12px; line-height:1.7; padding:4px 4px 0}
+  footer a{color:var(--accent2); text-decoration:none}
+  .skeleton{color:var(--muted); font-size:14px; padding:8px 2px}
+  @media (max-width:420px){ .hero .big{font-size:38px} .weather{grid-template-columns:1fr 1fr} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Auckland Commute<span class="dot">.</span></h1>
+    <div id="clock"></div>
+  </header>
+
+  <section class="card" aria-label="Route">
+    <div class="route">
+      <div>
+        <label for="from">From</label>
+        <select id="from"></select>
+      </div>
+      <button id="swap" title="Swap direction" aria-label="Swap direction">⇄</button>
+      <div>
+        <label for="to">To</label>
+        <select id="to"></select>
+      </div>
+    </div>
+    <div class="chips" role="group" aria-label="Departure time">
+      <button class="chip active" data-mode="now">Now</button>
+      <button class="chip" data-mode="0730">7:30 am</button>
+      <button class="chip" data-mode="1530">3:30 pm</button>
+      <input type="time" id="customTime" aria-label="Custom departure time">
+    </div>
+  </section>
+
+  <section class="card hero" aria-label="Next train">
+    <div>
+      <div class="big" id="heroTime">—</div>
+      <div class="sub" id="heroSub">Loading timetable…</div>
+    </div>
+    <div class="countdown">
+      <div class="n" id="countN">–</div>
+      <div class="l" id="countL">min away</div>
+    </div>
+  </section>
+
+  <section class="card" aria-label="Trains">
+    <h2 id="trainsTitle">Next trains</h2>
+    <div id="trains"><div class="skeleton">Loading…</div></div>
+  </section>
+
+  <section class="card" aria-label="Weather">
+    <h2>Weather at both ends</h2>
+    <div class="weather" id="weather"><div class="skeleton">Loading weather…</div></div>
+    <div id="umbrella">☂ Rain is likely in the next few hours — take an umbrella.</div>
+  </section>
+
+  <footer>
+    Scheduled times from Auckland Transport's timetable (<span id="feedDates"></span>), not live running.
+    Delays happen — <a href="https://at.govt.nz/bus-train-ferry/journey-planner/" target="_blank" rel="noopener">check live times on AT</a>.<br>
+    Weather by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.
+    Add this page to your home screen for one-tap access.
+  </footer>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+let DATA = null;
+let mode = "now";           // now | 0730 | 1530 | custom
+let customMinutes = null;
+
+const WMO = {
+  0:"Clear",1:"Mostly clear",2:"Partly cloudy",3:"Overcast",45:"Fog",48:"Fog",
+  51:"Light drizzle",53:"Drizzle",55:"Drizzle",56:"Freezing drizzle",57:"Freezing drizzle",
+  61:"Light rain",63:"Rain",65:"Heavy rain",66:"Freezing rain",67:"Freezing rain",
+  71:"Light snow",73:"Snow",75:"Heavy snow",77:"Snow grains",
+  80:"Light showers",81:"Showers",82:"Heavy showers",85:"Snow showers",86:"Snow showers",
+  95:"Thunderstorm",96:"Thunderstorm",99:"Thunderstorm"
+};
+
+function nzNow(){
+  const parts = new Intl.DateTimeFormat("en-NZ",{
+    timeZone:"Pacific/Auckland", year:"numeric",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:false, weekday:"short"
+  }).formatToParts(new Date());
+  const p = Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  const date = new Date(Date.UTC(+p.year, +p.month-1, +p.day));
+  return { date, minutes:(+p.hour%24)*60 + (+p.minute), seconds:+p.second,
+           label:`${p.weekday} ${p.day}/${p.month} · ${String(+p.hour%24).padStart(2,"0")}:${p.minute}` };
+}
+const ymd = d => d.toISOString().slice(0,10).replaceAll("-","");
+const fmt = m => `${String(Math.floor(m/60)%24).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
+
+function serviceRuns(svc, date){
+  const ds = ymd(date);
+  if (Object.prototype.hasOwnProperty.call(svc.except, ds)) return svc.except[ds] === 1;
+  if (ds < svc.start || ds > svc.end) return false;
+  const dow = (date.getUTCDay() + 6) % 7; // Monday = 0
+  return svc.days[dow] === "1";
+}
+
+/* All direct options departing at/after targetMinutes on `date` (dayOffset for display). */
+function directTrains(from, to, date, targetMinutes, dayOffset){
+  const out = [];
+  for (const trip of DATA.trips){
+    if (!serviceRuns(DATA.services[trip.s], date)) continue;
+    const st = trip.st;
+    for (let i=0;i<st.length;i++){
+      if (st[i][0] !== from || st[i][1] < targetMinutes) continue;
+      for (let j=i+1;j<st.length;j++){
+        if (st[j][0] === to){
+          out.push({dep:st[i][1], arr:st[j][2], route:trip.r, headsign:trip.h,
+                    platform:st[i][3], dayOffset, change:null});
+          break;
+        }
+      }
+    }
+  }
+  return out.sort((a,b)=>a.dep-b.dep || a.arr-b.arr);
+}
+
+/* Earliest one-change options, used only when there is no direct train. */
+function oneChangeTrains(from, to, date, targetMinutes, dayOffset){
+  const legs1 = []; // from -> X
+  const byStation = new Map(); // station -> trips stopping there (with index)
+  for (const trip of DATA.trips){
+    if (!serviceRuns(DATA.services[trip.s], date)) continue;
+    trip.st.forEach((s,idx)=>{
+      if (!byStation.has(s[0])) byStation.set(s[0],[]);
+      byStation.get(s[0]).push({trip, idx});
+    });
+  }
+  for (const {trip, idx} of byStation.get(from) || []){
+    if (trip.st[idx][1] < targetMinutes) continue;
+    for (let j=idx+1;j<trip.st.length;j++){
+      legs1.push({trip, fromIdx:idx, changeIdx:j,
+                  changeStation:trip.st[j][0], arrChange:trip.st[j][2]});
+    }
+  }
+  const results = [];
+  for (const leg of legs1){
+    for (const {trip, idx} of byStation.get(leg.changeStation) || []){
+      if (trip === leg.trip) continue;
+      const dep2 = trip.st[idx][1];
+      if (dep2 < leg.arrChange + 3 || dep2 > leg.arrChange + 45) continue;
+      for (let j=idx+1;j<trip.st.length;j++){
+        if (trip.st[j][0] === to){
+          results.push({
+            dep: leg.trip.st[leg.fromIdx][1], arr: trip.st[j][2],
+            route: leg.trip.r, headsign: leg.trip.h,
+            platform: leg.trip.st[leg.fromIdx][3], dayOffset,
+            change: {station: leg.changeStation, arr: leg.arrChange,
+                     dep: dep2, route2: trip.r}
+          });
+          break;
+        }
+      }
+    }
+  }
+  // Keep the best (earliest arrival) per departure, then sort by departure.
+  const best = new Map();
+  for (const r of results){
+    if (!best.has(r.dep) || r.arr < best.get(r.dep).arr) best.set(r.dep, r);
+  }
+  return [...best.values()].sort((a,b)=>a.dep-b.dep).slice(0,5);
+}
+
+function findTrains(from, to, targetMinutes){
+  const now = nzNow();
+  for (let offset=0; offset<3; offset++){
+    const date = new Date(now.date.getTime() + offset*86400000);
+    const start = offset === 0 ? targetMinutes : 0;
+    let trains = directTrains(from, to, date, start, offset);
+    if (!trains.length) trains = oneChangeTrains(from, to, date, start, offset);
+    if (trains.length) return trains.slice(0,6);
+  }
+  return [];
+}
+
+function targetMinutes(){
+  if (mode === "0730") return 450;
+  if (mode === "1530") return 930;
+  if (mode === "custom" && customMinutes !== null) return customMinutes;
+  return nzNow().minutes;
+}
+
+function renderTrains(){
+  if (!DATA) return;
+  const from = +$("from").value, to = +$("to").value;
+  const now = nzNow();
+  $("clock").textContent = now.label + " NZ";
+
+  if (from === to){
+    $("heroTime").textContent = "—";
+    $("heroSub").textContent = "Pick two different stations.";
+    $("countN").textContent = "–";
+    $("trains").innerHTML = `<div class="empty">You're already there. Choose a different destination.</div>`;
+    return;
+  }
+
+  const target = targetMinutes();
+  const trains = findTrains(from, to, target);
+  const nextFromNow = findTrains(from, to, now.minutes)[0];
+
+  // Hero = next train from right now, whatever chip is selected.
+  if (nextFromNow){
+    const wait = nextFromNow.dep - now.minutes + nextFromNow.dayOffset*1440;
+    $("heroTime").textContent = fmt(nextFromNow.dep);
+    $("heroSub").innerHTML =
+      `${DATA.stations[from].name} → ${DATA.stations[to].name}<br>` +
+      `arrives ${fmt(nextFromNow.arr)}${nextFromNow.platform ? " · platform " + nextFromNow.platform : ""}` +
+      `${nextFromNow.dayOffset ? " · tomorrow" : ""}`;
+    $("countN").textContent = wait <= 0 ? "now" : wait;
+    $("countL").textContent = wait <= 0 ? "departing" : (wait === 1 ? "min away" : "mins away");
+  } else {
+    $("heroTime").textContent = "—";
+    $("heroSub").textContent = "No trains found for this route.";
+    $("countN").textContent = "–";
+  }
+
+  $("trainsTitle").textContent =
+    mode === "now" ? "Next trains" :
+    `Trains from ${fmt(target)}${trains[0] && trains[0].dayOffset ? " (tomorrow)" : ""}`;
+
+  if (!trains.length){
+    $("trains").innerHTML =
+      `<div class="empty">No direct or one-change trains found. ` +
+      `Try the <a href="https://at.govt.nz/bus-train-ferry/journey-planner/" target="_blank" rel="noopener" style="color:var(--accent2)">AT journey planner</a>.</div>`;
+    return;
+  }
+
+  $("trains").innerHTML = trains.map((t,i)=>{
+    const route = DATA.routes[t.route];
+    const wait = t.dep - now.minutes + t.dayOffset*1440;
+    const isTarget = mode !== "now" && i === 0;
+    const changeMeta = t.change
+      ? `Change at ${DATA.stations[t.change.station].name} ${fmt(t.change.arr)} → ${fmt(t.change.dep)} (${DATA.routes[t.change.route2].code})`
+      : (t.headsign || "");
+    return `<div class="train">
+      <span class="badge" style="background:${route.color}">${route.code}</span>
+      <div>
+        <div class="times">${fmt(t.dep)} <span class="arr">→ ${fmt(t.arr)}</span>
+          ${isTarget ? `<span class="target-tag"> · your train</span>` : ""}</div>
+        <div class="meta">${changeMeta}${t.platform ? ` · platform ${t.platform}` : ""}${t.dayOffset ? " · tomorrow" : ""}</div>
+      </div>
+      <div class="dur"><b>${t.arr - t.dep} min</b><br>${wait > 0 ? "in " + wait + " min" : "due"}</div>
+    </div>`;
+  }).join("");
+}
+
+async function weatherFor(station){
+  const url = "https://api.open-meteo.com/v1/forecast" +
+    `?latitude=${station.lat}&longitude=${station.lon}` +
+    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code" +
+    "&timezone=Pacific%2FAuckland&forecast_days=2";
+  const res = await fetch(url);
+  if (!res.ok) throw new Error("weather " + res.status);
+  return res.json();
+}
+
+async function renderWeather(){
+  if (!DATA) return;
+  const from = DATA.stations[+$("from").value];
+  const to = DATA.stations[+$("to").value];
+  try{
+    const [wf, wt] = await Promise.all([weatherFor(from), weatherFor(to)]);
+    let umbrella = false;
+    const card = (station, w) => {
+      const now = nzNow();
+      const startIdx = Math.max(0, w.hourly.time.findIndex(t => {
+        const d = new Date(t);
+        return d.getHours() === Math.floor(now.minutes/60) &&
+               d.getDate() === now.date.getUTCDate();
+      }));
+      const hours = [];
+      for (let k=0;k<6;k++){
+        const i = startIdx + k;
+        if (i >= w.hourly.time.length) break;
+        const prob = w.hourly.precipitation_probability[i] ?? 0;
+        if (k < 4 && prob >= 40) umbrella = true;
+        hours.push(`<div class="hour"><div class="ht">${w.hourly.time[i].slice(11,16)}</div>
+          <div class="hv">${Math.round(w.hourly.temperature_2m[i])}°</div>
+          <div class="hp">${prob}% rain</div></div>`);
+      }
+      if ((w.current.precipitation ?? 0) > 0) umbrella = true;
+      return `<div class="w">
+        <div class="place">${station.name}</div>
+        <div class="temp">${Math.round(w.current.temperature_2m)}°</div>
+        <div class="cond">${WMO[w.current.weather_code] || ""}</div>
+        <div class="detail">Feels ${Math.round(w.current.apparent_temperature)}° ·
+          wind ${Math.round(w.current.wind_speed_10m)} km/h</div>
+        <div class="hours">${hours.join("")}</div>
+      </div>`;
+    };
+    $("weather").innerHTML = card(from, wf) + card(to, wt);
+    $("umbrella").style.display = umbrella ? "block" : "none";
+  }catch(e){
+    $("weather").innerHTML = `<div class="empty">Weather unavailable right now.</div>`;
+  }
+}
+
+function saveRoute(){
+  localStorage.setItem("commute-from", $("from").value);
+  localStorage.setItem("commute-to", $("to").value);
+}
+
+async function init(){
+  DATA = await (await fetch("data.json")).json();
+  const opts = DATA.stations.map((s,i)=>`<option value="${i}">${s.name}</option>`).join("");
+  $("from").innerHTML = opts;
+  $("to").innerHTML = opts;
+  const byName = n => DATA.stations.findIndex(s => s.name.includes(n));
+  $("from").value = localStorage.getItem("commute-from") ?? byName("Glen Innes");
+  $("to").value = localStorage.getItem("commute-to") ?? byName("K Road");
+  const pretty = d => d ? `${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}` : "";
+  $("feedDates").textContent = `${pretty(DATA.feedStart)}–${pretty(DATA.feedEnd)}`;
+
+  $("from").addEventListener("change", ()=>{ saveRoute(); renderTrains(); renderWeather(); });
+  $("to").addEventListener("change", ()=>{ saveRoute(); renderTrains(); renderWeather(); });
+  $("swap").addEventListener("click", ()=>{
+    [$("from").value, $("to").value] = [$("to").value, $("from").value];
+    saveRoute(); renderTrains(); renderWeather();
+  });
+  document.querySelectorAll(".chip").forEach(chip=>{
+    chip.addEventListener("click", ()=>{
+      document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
+      chip.classList.add("active");
+      mode = chip.dataset.mode;
+      renderTrains();
+    });
+  });
+  $("customTime").addEventListener("change", e=>{
+    if (!e.target.value) return;
+    const [h,m] = e.target.value.split(":").map(Number);
+    customMinutes = h*60 + m;
+    mode = "custom";
+    document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
+    renderTrains();
+  });
+
+  renderTrains();
+  renderWeather();
+  setInterval(renderTrains, 30000);
+  setInterval(renderWeather, 15*60*1000);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+}
+init().catch(()=>{
+  $("heroSub").textContent = "Couldn't load the timetable. Check your connection and refresh.";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,41 @@
+# Auckland Commute
+
+A minimal, modern commute app for Auckland trains: pick any **from** and **to**
+station from the dropdowns and see the next trains, journey time, platform,
+and the weather at both ends.
+
+**Live site:** https://jazynaukar.github.io/auckland-commute/
+
+## Features
+
+- Dropdowns for every Auckland train station (plus Te Huia stops), swap button,
+  and your last route is remembered
+- Next trains from now, or jump to a preset/custom departure time
+  (defaults include 7:30 am and 3:30 pm)
+- Direct trains, with one-change options when there's no direct service
+- Live weather at both stations (temperature, feels-like, wind, hourly rain
+  chance) with an umbrella hint — via [Open-Meteo](https://open-meteo.com/),
+  no API key needed
+- Installable to your phone home screen (PWA), works offline for the timetable
+
+## Data
+
+Train times are **scheduled** times from Auckland Transport's public GTFS feed
+(https://gtfs.at.govt.nz/gtfs.zip, Creative Commons licensed), trimmed down to
+rail services in `data.json` by `tools/update_data.py`. A GitHub Action refreshes
+it weekly. For live delays/cancellations, check the AT app or journey planner —
+real-time data needs a registered AT API key, which must not be embedded in a
+public web page; it needs a small proxy backend to keep the key secret.
+
+## Run locally
+
+```bash
+python3 -m http.server 8000
+# open http://localhost:8000
+```
+
+## Refresh the timetable manually
+
+```bash
+python3 tools/update_data.py
+```
