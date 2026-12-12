@@ -14,9 +14,15 @@ and the weather at both ends.
 - Next trains from now, or jump to your own morning/evening departure
   times (set them in the app; they are stored only on your device)
 - Direct trains, with one-change options when there's no direct service
-- Live weather at both stations (temperature, feels-like, wind, hourly rain
-  chance) with an umbrella hint — via [Open-Meteo](https://open-meteo.com/),
-  no API key needed
+- Live weather at both stations (temperature, feels-like, wind and gusts,
+  UV peak, air quality, hourly rain chance) with an umbrella hint — via
+  [Open-Meteo](https://open-meteo.com/), no API key needed
+- Fare estimate from AT's published zone fares, with return/weekly-cap and
+  cash-vs-HOP comparisons
+- Event mode: pick a venue (Eden Park, Mt Smart, airport…) and an arrive-by
+  time to see the latest safe trains
+- Shareable route links (`?from=…&to=…`) with a QR code — no account, no
+  tracking; personal settings stay on each user's device
 - Installable to your phone home screen (PWA), works offline for the timetable
 
 ## Data

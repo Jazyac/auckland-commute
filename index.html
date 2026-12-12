@@ -99,6 +99,18 @@
     border-radius:12px; padding:10px; font-size:14px; font-weight:600; color-scheme:dark}
   .privacy-note{color:var(--muted); font-size:12px; line-height:1.5; margin:10px 2px 0}
   @media (max-width:480px){ .settings-grid{grid-template-columns:1fr 1fr} }
+  .fare-big{font-size:34px; font-weight:800; letter-spacing:-.02em}
+  .fare-row{display:flex; justify-content:space-between; gap:12px; padding:8px 2px; border-top:1px solid var(--line); font-size:13px}
+  .fare-row span:first-child{color:var(--muted)}
+  .fare-row b{font-variant-numeric:tabular-nums; white-space:nowrap}
+  .share-row{display:flex; gap:14px; align-items:center}
+  .share-row img{border-radius:12px; background:#fff; padding:6px}
+  .btn{border:1px solid var(--line); background:var(--accent); color:#06251a; font-weight:700;
+       padding:11px 16px; border-radius:999px; font-size:14px; cursor:pointer}
+  .btn:active{transform:scale(.97)}
+  .venue-grid{display:grid; grid-template-columns:1fr auto; gap:10px; align-items:end}
+  .venue-grid input{width:100%; background:#0d141d; color:var(--text); border:1px solid var(--line);
+    border-radius:14px; padding:12px; font-size:15px; font-weight:600; color-scheme:dark}
   @media (max-width:420px){ .hero .big{font-size:38px} .weather{grid-template-columns:1fr 1fr} }
 </style>
 </head>
@@ -136,6 +148,23 @@
       </div>
       <p class="privacy-note">Your route and times are stored only in this browser on this device. Nothing is uploaded or tracked.</p>
     </details>
+    <details id="eventBox">
+      <summary>Event mode — arrive by a set time</summary>
+      <div class="venue-grid" style="margin-top:12px">
+        <div><label for="venue">Going to</label><select id="venue">
+          <option value="">Choose a venue…</option>
+          <option value="Kingsland">Eden Park (Kingsland Stn)</option>
+          <option value="Penrose">Mt Smart Stadium (Penrose Stn)</option>
+          <option value="Waitematā">Spark Arena / waterfront (Waitematā Stn)</option>
+          <option value="Puhinui">Auckland Airport (Puhinui Stn + AirportLink bus)</option>
+          <option value="Te Waihorotiu">City centre / Aotea (Te Waihorotiu Stn)</option>
+          <option value="Morningside">Zoo / Western Springs (Morningside Stn)</option>
+          <option value="Newmarket">Newmarket shops (Newmarket Stn)</option>
+        </select></div>
+        <div><label for="arriveBy">Arrive by</label><input type="time" id="arriveBy" value="19:00"></div>
+      </div>
+      <p class="privacy-note">Sets your destination and shows the latest trains that get you there in time.</p>
+    </details>
   </section>
 
   <section class="card hero" aria-label="Next train">
@@ -158,6 +187,22 @@
     <h2>Weather at both ends</h2>
     <div class="weather" id="weather"><div class="skeleton">Loading weather…</div></div>
     <div id="umbrella">☂ Rain is likely in the next few hours — take an umbrella.</div>
+  </section>
+
+  <section class="card" aria-label="Fare">
+    <h2>Fare estimate</h2>
+    <div id="fare"><div class="skeleton">Loading…</div></div>
+  </section>
+
+  <section class="card" aria-label="Share this route">
+    <h2>Share this route</h2>
+    <div class="share-row">
+      <img id="qr" width="104" height="104" alt="QR code for this route">
+      <div>
+        <button class="btn" id="shareBtn">Share / copy link</button>
+        <p class="privacy-note" id="shareText">Anyone opening the link sees this route. No account, no tracking.</p>
+      </div>
+    </div>
   </section>
 
   <footer>
@@ -287,6 +332,87 @@ function findTrains(from, to, targetMinutes){
   return [];
 }
 
+const slug = name => name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+  .replace(/\(.*?\)/g,"").trim().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
+
+/* Approximate AT fare zones per station (public zone map). Overlap stations
+   list both zones; the cheaper count is used. Estimate only. */
+const ZONES = {
+  "Waitematā":["City"],"Te Waihorotiu":["City"],"Karanga-a-Hape":["City"],
+  "Parnell":["City","Isthmus"],"Grafton":["City","Isthmus"],"Maungawhau":["City","Isthmus"],
+  "Newmarket":["Isthmus"],"Remuera":["Isthmus"],"Greenlane":["Isthmus"],"Ellerslie":["Isthmus"],
+  "Penrose":["Isthmus","Northern Manukau"],"Te Papapa":["Isthmus"],"Onehunga":["Isthmus"],
+  "Kingsland":["Isthmus"],"Morningside":["Isthmus"],"Baldwin Ave":["Isthmus"],
+  "Mt Albert":["Isthmus"],"Avondale":["Isthmus","Waitākere"],
+  "Fruitvale":["Waitākere"],"New Lynn":["Waitākere"],"Glen Eden":["Waitākere"],
+  "Sunnyvale":["Waitākere"],"Henderson":["Waitākere"],"Sturges Rd":["Waitākere"],
+  "Ranui":["Waitākere"],"Swanson":["Waitākere"],
+  "Orakei":["Isthmus"],"Meadowbank":["Isthmus"],"Glen Innes":["Isthmus"],
+  "Panmure":["Isthmus","Northern Manukau"],"Sylvia Park":["Northern Manukau"],
+  "Otahuhu":["Northern Manukau"],"Middlemore":["Northern Manukau"],
+  "Papatoetoe":["Northern Manukau"],"Puhinui":["Northern Manukau"],
+  "Manukau":["Northern Manukau"],"Homai":["Northern Manukau"],
+  "Manurewa":["Northern Manukau","Southern Manukau"],"Te Mahia":["Southern Manukau"],
+  "Takaanini":["Southern Manukau"],"Papakura":["Southern Manukau"],
+  "Drury":["Southern Manukau"],"Paerata":["Southern Manukau"],"Pukekohe":["Southern Manukau"]
+};
+const FARES = [null, 3.00, 4.90, 6.50, 7.90];       // adult AT HOP / contactless, from 1 Feb 2026
+const CASH  = [null, 4.00, 6.00, 8.00, 10.00];
+const money = n => "$" + n.toFixed(2);
+
+function zonesCrossed(from, to){
+  const a = ZONES[DATA.stations[from].name.replace(/ \(.*?\)/,"")] || [];
+  const b = ZONES[DATA.stations[to].name.replace(/ \(.*?\)/,"")] || [];
+  if (!a.length || !b.length) return null;
+  if (a.some(z => b.includes(z))) return 1;
+  // Shortest zone path through the network's zone adjacency.
+  const adj = {"City":["Isthmus"],"Isthmus":["City","Waitākere","Northern Manukau"],
+    "Waitākere":["Isthmus"],"Northern Manukau":["Isthmus","Southern Manukau"],
+    "Southern Manukau":["Northern Manukau"]};
+  let best = 99;
+  for (const start of a) for (const goal of b){
+    const seen = {[start]:1}, queue=[start];
+    while (queue.length){
+      const z = queue.shift();
+      if (z === goal) best = Math.min(best, seen[z]);
+      for (const n of adj[z] || []) if (!seen[n]){ seen[n]=seen[z]+1; queue.push(n); }
+    }
+  }
+  return Math.min(best, 4);
+}
+
+function renderFare(){
+  if (!DATA) return;
+  const from = +$("from").value, to = +$("to").value;
+  const z = zonesCrossed(from, to);
+  if (z === null){
+    $("fare").innerHTML = `<div class="empty">Te Huia / Hamilton services use separate fares — check AT or KiwiRail.</div>`;
+    return;
+  }
+  const fare = FARES[z], cash = CASH[z];
+  const weekly = Math.min(fare*2*5, 50);
+  $("fare").innerHTML = `
+    <div class="fare-big">${money(fare)} <span style="font-size:14px;color:var(--muted);font-weight:600">one way · ${z} zone${z>1?"s":""} · AT HOP / contactless</span></div>
+    <div class="fare-row"><span>Return trip</span><b>${money(fare*2)}</b></div>
+    <div class="fare-row"><span>5 return trips a week (HOP $50 cap)</span><b>${money(weekly)}${fare*2*5>50?" · cap saves "+money(fare*2*5-50):""}</b></div>
+    <div class="fare-row"><span>Same trip paying cash</span><b>${money(cash)} · HOP saves ${money(cash-fare)}</b></div>
+    <div class="fare-row"><span>Caps</span><b>HOP $50/7 days · contactless $20/day</b></div>
+    <p class="privacy-note">Adult estimate from AT's published fares (1 Feb 2026) and zone map. Concessions are cheaper; confirm in the AT app.</p>`;
+}
+
+function shareUrl(){
+  const from = DATA.stations[+$("from").value], to = DATA.stations[+$("to").value];
+  return location.origin + location.pathname +
+    `?from=${slug(from.name)}&to=${slug(to.name)}`;
+}
+function renderShare(){
+  if (!DATA) return;
+  const url = shareUrl();
+  $("qr").src = "https://api.qrserver.com/v1/create-qr-code/?size=208x208&margin=0&data=" +
+    encodeURIComponent(url);
+  history.replaceState(null, "", url);
+}
+
 function targetMinutes(){
   if (mode === "morning") return toMinutes(settings.morning);
   if (mode === "evening") return toMinutes(settings.evening);
@@ -309,7 +435,19 @@ function renderTrains(){
   }
 
   const target = targetMinutes();
-  const trains = findTrains(from, to, target);
+  let trains;
+  if (mode === "arrive"){
+    const arriveBy = toMinutes($("arriveBy").value || "19:00");
+    trains = [];
+    for (let offset=0; offset<2 && !trains.length; offset++){
+      const date = new Date(now.date.getTime() + offset*86400000);
+      const all = directTrains(from, to, date, 0, offset)
+        .filter(t => t.arr <= arriveBy);
+      trains = all.slice(-6);
+    }
+  } else {
+    trains = findTrains(from, to, target);
+  }
   const nextFromNow = findTrains(from, to, now.minutes)[0];
 
   // Hero = next train from right now, whatever chip is selected.
@@ -333,6 +471,7 @@ function renderTrains(){
 
   $("trainsTitle").textContent =
     mode === "now" ? "Next trains" :
+    mode === "arrive" ? `Latest trains arriving by ${$("arriveBy").value}` :
     `Trains from ${fmt(target)}${trains[0] && trains[0].dayOffset ? " (tomorrow)" : ""}`;
 
   if (!trains.length){
@@ -345,7 +484,7 @@ function renderTrains(){
   $("trains").innerHTML = trains.map((t,i)=>{
     const route = DATA.routes[t.route];
     const wait = t.dep - now.minutes + t.dayOffset*1440;
-    const isTarget = mode !== "now" && i === 0;
+    const isTarget = (mode !== "now" && i === 0) || (mode === "arrive" && i === trains.length-1);
     const changeMeta = t.change
       ? `Change at ${DATA.stations[t.change.station].name} ${fmt(t.change.arr)} → ${fmt(t.change.dep)} (${DATA.routes[t.change.route2].code})`
       : (t.headsign || "");
@@ -353,7 +492,7 @@ function renderTrains(){
       <span class="badge" style="background:${route.color}">${route.code}</span>
       <div>
         <div class="times">${fmt(t.dep)} <span class="arr">→ ${fmt(t.arr)}</span>
-          ${isTarget ? `<span class="target-tag"> · your train</span>` : ""}</div>
+          ${isTarget ? `<span class="target-tag"> · ${mode==="arrive" ? "latest safe train" : "your train"}</span>` : ""}</div>
         <div class="meta">${changeMeta}${t.platform ? ` · platform ${t.platform}` : ""}${t.dayOffset ? " · tomorrow" : ""}</div>
       </div>
       <div class="dur"><b>${t.arr - t.dep} min</b><br>${wait > 0 ? "in " + wait + " min" : "due"}</div>
@@ -365,7 +504,7 @@ async function weatherFor(station){
   const url = "https://api.open-meteo.com/v1/forecast" +
     `?latitude=${station.lat}&longitude=${station.lon}` +
     "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,precipitation" +
-    "&hourly=temperature_2m,precipitation_probability,weather_code" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code,uv_index,wind_gusts_10m" +
     "&timezone=Pacific%2FAuckland&forecast_days=2";
   const res = await fetch(url);
   if (!res.ok) throw new Error("weather " + res.status);
@@ -378,6 +517,12 @@ async function renderWeather(){
   const to = DATA.stations[+$("to").value];
   try{
     const [wf, wt] = await Promise.all([weatherFor(from), weatherFor(to)]);
+    try{
+      const aq = await (await fetch("https://air-quality-api.open-meteo.com/v1/air-quality" +
+        `?latitude=${from.lat}&longitude=${from.lon}&current=us_aqi&timezone=Pacific%2FAuckland`)).json();
+      const aqi = aq.current && aq.current.us_aqi;
+      if (aqi != null) wf.aqi = wt.aqi = aqi + (aqi<=50?" good":aqi<=100?" moderate":" poor");
+    }catch(e){}
     let umbrella = false;
     const card = (station, w) => {
       const now = nzNow();
@@ -402,7 +547,8 @@ async function renderWeather(){
         <div class="temp">${Math.round(w.current.temperature_2m)}°</div>
         <div class="cond">${WMO[w.current.weather_code] || ""}</div>
         <div class="detail">Feels ${Math.round(w.current.apparent_temperature)}° ·
-          wind ${Math.round(w.current.wind_speed_10m)} km/h</div>
+          wind ${Math.round(w.current.wind_speed_10m)} km/h, gusts ${Math.round(Math.max(...w.hourly.wind_gusts_10m.slice(startIdx,startIdx+6)))} ·
+          UV peak ${Math.round(Math.max(...w.hourly.uv_index.slice(0,24)))}${w.aqi ? " · air quality " + w.aqi : ""}</div>
         <div class="hours">${hours.join("")}</div>
       </div>`;
     };
@@ -426,14 +572,35 @@ async function init(){
   const byName = n => DATA.stations.findIndex(s => s.name.includes(n));
   $("from").value = localStorage.getItem("commute-from") ?? byName("Waitematā");
   $("to").value = localStorage.getItem("commute-to") ?? byName("Newmarket");
+  const params = new URLSearchParams(location.search);
+  const bySlug = s => DATA.stations.findIndex(st => slug(st.name) === s);
+  if (params.get("from") && bySlug(params.get("from")) >= 0) $("from").value = bySlug(params.get("from"));
+  if (params.get("to") && bySlug(params.get("to")) >= 0) $("to").value = bySlug(params.get("to"));
   const pretty = d => d ? `${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}` : "";
   $("feedDates").textContent = `${pretty(DATA.feedStart)}–${pretty(DATA.feedEnd)}`;
 
-  $("from").addEventListener("change", ()=>{ saveRoute(); renderTrains(); renderWeather(); });
-  $("to").addEventListener("change", ()=>{ saveRoute(); renderTrains(); renderWeather(); });
+  const refreshAll = ()=>{ saveRoute(); renderTrains(); renderWeather(); renderFare(); renderShare(); };
+  $("from").addEventListener("change", refreshAll);
+  $("to").addEventListener("change", refreshAll);
+  $("venue").addEventListener("change", e=>{
+    if (!e.target.value) return;
+    const idx = DATA.stations.findIndex(st => st.name.startsWith(e.target.value));
+    if (idx >= 0){ $("to").value = idx; mode = "arrive";
+      document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
+      refreshAll(); }
+  });
+  $("arriveBy").addEventListener("change", ()=>{ if (mode === "arrive") renderTrains(); });
+  $("shareBtn").addEventListener("click", async ()=>{
+    const url = shareUrl();
+    const text = `Trains: ${DATA.stations[+$("from").value].name} → ${DATA.stations[+$("to").value].name}`;
+    if (navigator.share){ try{ await navigator.share({title:"Auckland Commute", text, url}); return; }catch(e){} }
+    try{ await navigator.clipboard.writeText(url);
+      $("shareText").textContent = "Link copied: " + url;
+    }catch(e){ $("shareText").textContent = url; }
+  });
   $("swap").addEventListener("click", ()=>{
     [$("from").value, $("to").value] = [$("to").value, $("from").value];
-    saveRoute(); renderTrains(); renderWeather();
+    refreshAll();
   });
   document.querySelectorAll(".chip").forEach(chip=>{
     chip.addEventListener("click", ()=>{
@@ -472,6 +639,8 @@ async function init(){
 
   renderTrains();
   renderWeather();
+  renderFare();
+  renderShare();
   setInterval(renderTrains, 30000);
   setInterval(renderWeather, 15*60*1000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
