@@ -9,9 +9,10 @@ and the weather at both ends.
 ## Features
 
 - Dropdowns for every Auckland train station (plus Te Huia stops), swap button,
-  and your last route is remembered
-- Next trains from now, or jump to a preset/custom departure time
-  (defaults include 7:30 am and 3:30 pm)
+  and your last route is remembered on your device only — no account, no
+  tracking, nothing uploaded
+- Next trains from now, or jump to your own morning/evening departure
+  times (set them in the app; they are stored only on your device)
 - Direct trains, with one-change options when there's no direct service
 - Live weather at both stations (temperature, feels-like, wind, hourly rain
   chance) with an umbrella hint — via [Open-Meteo](https://open-meteo.com/),

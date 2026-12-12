@@ -92,6 +92,13 @@
   footer{color:var(--muted); font-size:12px; line-height:1.7; padding:4px 4px 0}
   footer a{color:var(--accent2); text-decoration:none}
   .skeleton{color:var(--muted); font-size:14px; padding:8px 2px}
+  details{margin-top:14px; border-top:1px solid var(--line); padding-top:12px}
+  summary{color:var(--muted); font-size:13px; font-weight:600; cursor:pointer}
+  .settings-grid{display:grid; grid-template-columns:1fr 1fr 1fr; gap:10px; margin-top:12px}
+  .settings-grid input{width:100%; background:#0d141d; color:var(--text); border:1px solid var(--line);
+    border-radius:12px; padding:10px; font-size:14px; font-weight:600; color-scheme:dark}
+  .privacy-note{color:var(--muted); font-size:12px; line-height:1.5; margin:10px 2px 0}
+  @media (max-width:480px){ .settings-grid{grid-template-columns:1fr 1fr} }
   @media (max-width:420px){ .hero .big{font-size:38px} .weather{grid-template-columns:1fr 1fr} }
 </style>
 </head>
@@ -116,10 +123,19 @@
     </div>
     <div class="chips" role="group" aria-label="Departure time">
       <button class="chip active" data-mode="now">Now</button>
-      <button class="chip" data-mode="0730">7:30 am</button>
-      <button class="chip" data-mode="1530">3:30 pm</button>
+      <button class="chip" data-mode="morning" id="morningChip">Morning</button>
+      <button class="chip" data-mode="evening" id="eveningChip">Evening</button>
       <input type="time" id="customTime" aria-label="Custom departure time">
     </div>
+    <details id="settingsBox">
+      <summary>My times & walk (saved on this device only)</summary>
+      <div class="settings-grid">
+        <div><label for="morningTime">Morning train from</label><input type="time" id="morningTime"></div>
+        <div><label for="eveningTime">Evening train from</label><input type="time" id="eveningTime"></div>
+        <div><label for="walkMins">Walk to station (min)</label><input type="number" id="walkMins" min="0" max="60" inputmode="numeric"></div>
+      </div>
+      <p class="privacy-note">Your route and times are stored only in this browser on this device. Nothing is uploaded or tracked.</p>
+    </details>
   </section>
 
   <section class="card hero" aria-label="Next train">
@@ -156,7 +172,10 @@
 "use strict";
 const $ = id => document.getElementById(id);
 let DATA = null;
-let mode = "now";           // now | 0730 | 1530 | custom
+let mode = "now";           // now | morning | evening | custom
+// Personal settings live only on this device (localStorage), never uploaded.
+let settings = {morning:"08:00", evening:"17:00", walk:0};
+try{ Object.assign(settings, JSON.parse(localStorage.getItem("commute-settings")||"{}")); }catch(e){}
 let customMinutes = null;
 
 const WMO = {
@@ -179,6 +198,7 @@ function nzNow(){
            label:`${p.weekday} ${p.day}/${p.month} · ${String(+p.hour%24).padStart(2,"0")}:${p.minute}` };
 }
 const ymd = d => d.toISOString().slice(0,10).replaceAll("-","");
+const toMinutes = t => { const [h,m]=String(t).split(":").map(Number); return (h||0)*60+(m||0); };
 const fmt = m => `${String(Math.floor(m/60)%24).padStart(2,"0")}:${String(m%60).padStart(2,"0")}`;
 
 function serviceRuns(svc, date){
@@ -268,8 +288,8 @@ function findTrains(from, to, targetMinutes){
 }
 
 function targetMinutes(){
-  if (mode === "0730") return 450;
-  if (mode === "1530") return 930;
+  if (mode === "morning") return toMinutes(settings.morning);
+  if (mode === "evening") return toMinutes(settings.evening);
   if (mode === "custom" && customMinutes !== null) return customMinutes;
   return nzNow().minutes;
 }
@@ -299,7 +319,10 @@ function renderTrains(){
     $("heroSub").innerHTML =
       `${DATA.stations[from].name} → ${DATA.stations[to].name}<br>` +
       `arrives ${fmt(nextFromNow.arr)}${nextFromNow.platform ? " · platform " + nextFromNow.platform : ""}` +
-      `${nextFromNow.dayOffset ? " · tomorrow" : ""}`;
+      `${nextFromNow.dayOffset ? " · tomorrow" : ""}` +
+      (settings.walk > 0 && !nextFromNow.dayOffset
+        ? `<br>Leave by ${fmt(nextFromNow.dep - settings.walk)} (${settings.walk} min walk)`
+        : "");
     $("countN").textContent = wait <= 0 ? "now" : wait;
     $("countL").textContent = wait <= 0 ? "departing" : (wait === 1 ? "min away" : "mins away");
   } else {
@@ -401,8 +424,8 @@ async function init(){
   $("from").innerHTML = opts;
   $("to").innerHTML = opts;
   const byName = n => DATA.stations.findIndex(s => s.name.includes(n));
-  $("from").value = localStorage.getItem("commute-from") ?? byName("Glen Innes");
-  $("to").value = localStorage.getItem("commute-to") ?? byName("K Road");
+  $("from").value = localStorage.getItem("commute-from") ?? byName("Waitematā");
+  $("to").value = localStorage.getItem("commute-to") ?? byName("Newmarket");
   const pretty = d => d ? `${d.slice(6,8)}/${d.slice(4,6)}/${d.slice(0,4)}` : "";
   $("feedDates").textContent = `${pretty(DATA.feedStart)}–${pretty(DATA.feedEnd)}`;
 
@@ -428,6 +451,24 @@ async function init(){
     document.querySelectorAll(".chip").forEach(c=>c.classList.remove("active"));
     renderTrains();
   });
+
+  const syncSettingsUI = () => {
+    $("morningTime").value = settings.morning;
+    $("eveningTime").value = settings.evening;
+    $("walkMins").value = settings.walk;
+    $("morningChip").textContent = "Morning " + settings.morning;
+    $("eveningChip").textContent = "Evening " + settings.evening;
+  };
+  const saveSettings = () => {
+    settings = {morning:$("morningTime").value||"08:00",
+                evening:$("eveningTime").value||"17:00",
+                walk:Math.max(0, Math.min(60, +$("walkMins").value||0))};
+    localStorage.setItem("commute-settings", JSON.stringify(settings));
+    syncSettingsUI(); renderTrains();
+  };
+  ["morningTime","eveningTime","walkMins"].forEach(id =>
+    $(id).addEventListener("change", saveSettings));
+  syncSettingsUI();
 
   renderTrains();
   renderWeather();
