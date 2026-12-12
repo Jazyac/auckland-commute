@@ -484,7 +484,7 @@ function renderTrains(){
   $("trains").innerHTML = trains.map((t,i)=>{
     const route = DATA.routes[t.route];
     const wait = t.dep - now.minutes + t.dayOffset*1440;
-    const isTarget = (mode !== "now" && i === 0) || (mode === "arrive" && i === trains.length-1);
+    const isTarget = mode === "arrive" ? i === trains.length-1 : (mode !== "now" && i === 0);
     const changeMeta = t.change
       ? `Change at ${DATA.stations[t.change.station].name} ${fmt(t.change.arr)} → ${fmt(t.change.dep)} (${DATA.routes[t.change.route2].code})`
       : (t.headsign || "");
