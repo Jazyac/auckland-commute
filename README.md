@@ -4,7 +4,7 @@ A minimal, modern commute app for Auckland trains: pick any **from** and **to**
 station from the dropdowns and see the next trains, journey time, platform,
 and the weather at both ends.
 
-**Live site:** https://jazynaukar.github.io/auckland-commute/
+**Live site:** https://jazyac.github.io/auckland-commute/
 
 ## Features
 
